@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Logs — WiFi Blocker{% endblock %}
+
+{% block content %}
+<h1>Access Logs</h1>
+
+<div class="card">
+  <div class="filter-row">
+    <input type="text" id="log-filter" placeholder="Filter by domain or IP..."
+           oninput="filterLogs(this.value)">
+  </div>
+
+  {% if queries %}
+  <p style="font-size:0.8rem; color:var(--muted); margin-bottom:0.75rem;">
+    Showing last {{ queries | length }} blocked queries (most recent first)
+  </p>
+  <div class="table-wrap">
+    <table id="logs-table">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Domain</th>
+          <th>Source IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in queries %}
+        <tr>
+          <td class="mono" style="color:var(--muted); white-space:nowrap">{{ q.timestamp }}</td>
+          <td class="mono">{{ q.domain }}</td>
+          <td class="mono" style="color:var(--muted)">{{ q.source_ip }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No blocked queries logged yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

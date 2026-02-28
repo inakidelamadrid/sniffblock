@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Blocklist — WiFi Blocker{% endblock %}
+
+{% block content %}
+<h1>Blocklist</h1>
+
+<div class="card">
+  <h2>Add Domain</h2>
+  <div class="form-row" id="add-form">
+    <input type="text" id="new-domain" placeholder="example.com" autocomplete="off" spellcheck="false"
+           onkeydown="if(event.key==='Enter') addDomain()">
+    <select id="new-category">
+      <option value="custom">Custom</option>
+      <option value="malware">Malware</option>
+      <option value="adult">Adult</option>
+    </select>
+    <button class="btn btn-primary" onclick="addDomain()">Add</button>
+  </div>
+  <p id="add-msg" style="margin-top:0.5rem; font-size:0.82rem; display:none;"></p>
+</div>
+
+<div class="card">
+  <h2>Blocked Domains <span style="color:var(--muted);font-weight:400" id="domain-count">({{ domains | length }})</span></h2>
+  {% if domains %}
+  <div class="table-wrap">
+    <table id="blocklist-table">
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Category</th>
+          <th>Added</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in domains %}
+        <tr id="row-{{ loop.index }}">
+          <td class="mono">{{ d.domain }}</td>
+          <td><span class="badge badge-{{ d.category }}">{{ d.category }}</span></td>
+          <td class="mono" style="color:var(--muted)">{{ d.added_at }}</td>
+          <td>
+            <button class="btn btn-danger btn-sm"
+                    onclick="removeDomain('{{ d.domain }}', this)">Remove</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty" id="empty-msg">No domains in the blocklist yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

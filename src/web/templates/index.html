@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — WiFi Blocker{% endblock %}
+
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="card">
+  <h2>DNS Server</h2>
+  <div class="dns-control">
+    <div class="dns-status-label">
+      Status: <span class="state {% if running %}running{% else %}stopped{% endif %}" id="dns-state-text">
+        {% if running %}Running{% else %}Stopped{% endif %}
+      </span>
+    </div>
+    <button class="btn btn-start" id="btn-start" {% if running %}disabled{% endif %}
+            onclick="dnsAction('start')">Start DNS</button>
+    <button class="btn btn-stop"  id="btn-stop"  {% if not running %}disabled{% endif %}
+            onclick="dnsAction('stop')">Stop DNS</button>
+  </div>
+</div>
+
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="stat-value" id="total-blocked">{{ total }}</div>
+    <div class="stat-label">Total blocked queries</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ recent | length }}</div>
+    <div class="stat-label">In last snapshot</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Recent Blocked Queries</h2>
+  {% if recent %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Domain</th>
+          <th>Source IP</th>
+        </tr>
+      </thead>
+      <tbody id="recent-tbody">
+        {% for q in recent %}
+        <tr>
+          <td class="mono">{{ q.timestamp }}</td>
+          <td class="mono">{{ q.domain }}</td>
+          <td class="mono">{{ q.source_ip }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:0.75rem; font-size:0.8rem; color:var(--muted);">
+    Showing last 10 &mdash; <a href="/logs" style="color:var(--accent)">view all logs</a>
+  </p>
+  {% else %}
+  <p class="empty">No blocked queries yet. Start the DNS server and browse to a blocked domain.</p>
+  {% endif %}
+</div>
+{% endblock %}
