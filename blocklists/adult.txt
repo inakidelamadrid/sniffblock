@@ -1,0 +1,24 @@
+# Adult content seed blocklist
+# Format: [0.0.0.0] <domain>   or bare domain
+# Lines starting with # are ignored
+
+0.0.0.0 pornhub.com
+0.0.0.0 xvideos.com
+0.0.0.0 xnxx.com
+0.0.0.0 redtube.com
+0.0.0.0 youporn.com
+0.0.0.0 xhamster.com
+0.0.0.0 tube8.com
+0.0.0.0 spankbang.com
+0.0.0.0 beeg.com
+0.0.0.0 tnaflix.com
+0.0.0.0 porntrex.com
+0.0.0.0 drtuber.com
+0.0.0.0 hdzog.com
+0.0.0.0 nuvid.com
+0.0.0.0 anysex.com
+0.0.0.0 txxx.com
+0.0.0.0 vjav.com
+0.0.0.0 empflix.com
+0.0.0.0 4tube.com
+0.0.0.0 fux.com
