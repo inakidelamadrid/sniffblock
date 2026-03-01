@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Devices — WiFi Blocker{% endblock %}
+
+{% block content %}
+<h1>Devices</h1>
+
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="stat-value">{{ devices | length }}</div>
+    <div class="stat-label">Known devices</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ devices | selectattr("authorized", "equalto", 1) | list | length }}</div>
+    <div class="stat-label">Authorized</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ devices | selectattr("authorized", "equalto", 0) | list | length }}</div>
+    <div class="stat-label">Unauthorized</div>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+    <h2>Network Devices
+      <span style="color:var(--muted); font-weight:400">({{ devices | length }})</span>
+    </h2>
+    <div style="font-size:0.8rem; color:var(--muted);">
+      Scanner:
+      <span style="color:{% if scanner_running %}var(--success){% else %}var(--danger){% endif %}">
+        {% if scanner_running %}Running{% else %}Stopped{% endif %}
+      </span>
+    </div>
+  </div>
+
+  {% if devices %}
+  <div class="table-wrap">
+    <table id="devices-table">
+      <thead>
+        <tr>
+          <th>MAC</th>
+          <th>IP</th>
+          <th>Hostname</th>
+          <th>Vendor</th>
+          <th>Last Seen</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in devices %}
+        <tr {% if not d.authorized %}class="device-unauthorized"{% endif %}>
+          <td class="mono">{{ d.mac }}</td>
+          <td class="mono">{{ d.ip }}</td>
+          <td class="mono">{{ d.hostname or "—" }}</td>
+          <td>{{ d.vendor or "—" }}</td>
+          <td class="mono" style="color:var(--muted)">{{ d.last_seen }}</td>
+          <td>
+            {% if d.authorized %}
+            <span class="badge badge-custom">Authorized</span>
+            {% else %}
+            <span class="badge badge-malware">Unauthorized</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if d.authorized %}
+            <button class="btn btn-danger btn-sm"
+                    onclick="setAuthorized('{{ d.mac }}', false, this)">Unauthorize</button>
+            {% else %}
+            <button class="btn btn-start btn-sm"
+                    onclick="setAuthorized('{{ d.mac }}', true, this)">Authorize</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No devices discovered yet. Run: <code>sudo python sniffblock.py scan</code></p>
+  {% endif %}
+</div>
+
+<script>
+function setAuthorized(mac, authorize, btn) {
+  btn.disabled = true;
+  const action = authorize ? "authorize" : "unauthorize";
+  fetch("/api/devices/" + encodeURIComponent(mac) + "/" + action, { method: "POST" })
+    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+    .then(({ ok }) => {
+      if (ok) { location.reload(); }
+      else { btn.disabled = false; }
+    })
+    .catch(() => { btn.disabled = false; });
+}
+</script>
+{% endblock %}

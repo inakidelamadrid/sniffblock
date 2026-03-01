@@ -33,8 +33,19 @@ def init_db() -> None:
                 enabled   INTEGER NOT NULL DEFAULT 1
             );
 
+            CREATE TABLE IF NOT EXISTS devices (
+                mac        TEXT PRIMARY KEY,
+                ip         TEXT NOT NULL,
+                hostname   TEXT,
+                vendor     TEXT,
+                first_seen TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                last_seen  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                authorized INTEGER NOT NULL DEFAULT 1
+            );
+
             CREATE INDEX IF NOT EXISTS idx_queries_timestamp ON dns_queries(timestamp DESC);
             CREATE INDEX IF NOT EXISTS idx_queries_domain    ON dns_queries(domain);
+            CREATE INDEX IF NOT EXISTS idx_devices_ip        ON devices(ip);
         """)
 
 
@@ -97,6 +108,45 @@ def get_all_enabled_domains() -> list[str]:
             "SELECT domain FROM blocklist WHERE enabled = 1"
         ).fetchall()
     return [r["domain"] for r in rows]
+
+
+def upsert_device(mac: str, ip: str, hostname: str | None, vendor: str | None) -> None:
+    """Insert a new device or update ip/hostname/vendor/last_seen for an existing one.
+    Preserves first_seen and authorized on update."""
+    with _write_lock:
+        with _connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO devices (mac, ip, hostname, vendor)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(mac) DO UPDATE SET
+                    ip        = excluded.ip,
+                    hostname  = excluded.hostname,
+                    vendor    = excluded.vendor,
+                    last_seen = datetime('now','localtime')
+                """,
+                (mac.upper(), ip, hostname, vendor),
+            )
+
+
+def get_all_devices() -> list[dict]:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT mac, ip, hostname, vendor, first_seen, last_seen, authorized "
+            "FROM devices ORDER BY last_seen DESC"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def set_device_authorized(mac: str, authorized: bool) -> bool:
+    """Returns False if the MAC was not found."""
+    with _write_lock:
+        with _connect() as conn:
+            cur = conn.execute(
+                "UPDATE devices SET authorized = ? WHERE mac = ?",
+                (int(authorized), mac.upper()),
+            )
+    return cur.rowcount > 0
 
 
 def seed_from_file(filepath: str, category: str) -> int:

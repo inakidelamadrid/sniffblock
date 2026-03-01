@@ -13,6 +13,7 @@
       <a href="/" {% if request.path == '/' %}class="active"{% endif %}>Dashboard</a>
       <a href="/blocklist" {% if request.path == '/blocklist' %}class="active"{% endif %}>Blocklist</a>
       <a href="/logs" {% if request.path == '/logs' %}class="active"{% endif %}>Logs</a>
+      <a href="/devices" {% if request.path == '/devices' %}class="active"{% endif %}>Devices</a>
     </div>
     <div class="nav-status">
       <span class="status-dot" id="dns-dot"></span>

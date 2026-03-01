@@ -233,3 +233,7 @@ input[type="text"] { flex: 1; min-width: 200px; }
 }
 .flash-error   { background: #4d1a22; color: var(--danger);  border: 1px solid #6a2030; }
 .flash-success { background: #1a4d2e; color: var(--success); border: 1px solid #2a6040; }
+
+/* ── Devices page ────────────────────────────────────────────── */
+tr.device-unauthorized td { opacity: 0.55; }
+tr.device-unauthorized td:last-child { opacity: 1; }

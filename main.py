@@ -15,6 +15,7 @@ from pathlib import Path
 from src import database
 from src.blocklist import BlocklistManager
 from src.dns_server import DNSServerThread
+from src.scanner import ScannerThread
 from src.web.app import app, set_dns_server
 from src.web.blocked_server import BlockedPageServer
 
@@ -37,15 +38,19 @@ def main():
     bl = BlocklistManager()
     bl.seed_from_files(BLOCKLISTS_DIR)
 
-    # 3. Wire DNS server into Flask app
+    # 3. Wire DNS server and scanner into Flask app
     dns = DNSServerThread(bl, port=DNS_PORT)
     set_dns_server(dns)
     app.config["BLOCKLIST_MANAGER"] = bl
 
-    # 4. Set macOS DNS to local sinkhole, then start DNS + blocked-page servers
+    scanner = ScannerThread(interval=60)
+    app.config["SCANNER"] = scanner
+
+    # 4. Set macOS DNS to local sinkhole, then start all servers
     subprocess.run(["networksetup", "-setdnsservers", "Wi-Fi", "127.0.0.1"], check=True)
     print("DNS → 127.0.0.1 on Wi-Fi")
     dns.start()
+    scanner.start()
     blocked_server = BlockedPageServer(http_port=BLOCKED_PAGE_PORT, https_port=HTTPS_PORT)
     blocked_server.start()
 
@@ -56,6 +61,7 @@ def main():
         app.run(host="0.0.0.0", port=WEB_PORT, debug=False, use_reloader=False)
     finally:
         blocked_server.stop()
+        scanner.stop()
         dns.stop()
         subprocess.run(["networksetup", "-setdnsservers", "Wi-Fi", "Empty"], check=False)
         print("DNS restored. Goodbye.")

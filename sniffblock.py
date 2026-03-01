@@ -24,6 +24,7 @@ import click
 from src import database
 from src.blocklist import BlocklistManager
 from src.dns_server import DNSServerThread
+from src.scanner import ScannerThread, scan_once
 from src.web.app import app as flask_app, set_dns_server
 from src.web.blocked_server import BlockedPageServer
 
@@ -67,8 +68,12 @@ def serve():
     set_dns_server(dns)
     flask_app.config["BLOCKLIST_MANAGER"] = bl
 
+    scanner = ScannerThread(interval=60)
+    flask_app.config["SCANNER"] = scanner
+
     _set_local_dns()
     dns.start()
+    scanner.start()
     blocked_server = BlockedPageServer(http_port=BLOCKED_PAGE_PORT, https_port=HTTPS_PORT)
     blocked_server.start()
     click.echo(f"Blocked page:  http://localhost:{BLOCKED_PAGE_PORT}  https://localhost:{HTTPS_PORT}")
@@ -78,6 +83,7 @@ def serve():
         flask_app.run(host="0.0.0.0", port=WEB_PORT, debug=False, use_reloader=False)
     finally:
         blocked_server.stop()
+        scanner.stop()
         dns.stop()
         _reset_dns()
 
@@ -184,6 +190,64 @@ def show_blocklist():
         widths=[50, 10, 20],
     )
     click.echo(f"\n{len(domains)} domain(s) total.")
+
+
+# ── scan ──────────────────────────────────────────────────────────────────────
+
+
+@cli.command()
+@click.option("--iface", default="en0", show_default=True, help="Network interface to scan.")
+def scan(iface: str):
+    """Run a one-shot ARP scan and print discovered devices."""
+    _require_root()
+    _init()
+    click.echo(f"Scanning {iface}...")
+    try:
+        devices = scan_once(iface)
+    except Exception as e:
+        click.echo(f"Scan failed: {e}", err=True)
+        sys.exit(1)
+    if not devices:
+        click.echo("No devices found.")
+        return
+    _print_table(
+        headers=["MAC", "IP", "HOSTNAME", "VENDOR"],
+        rows=[(d["mac"], d["ip"], d["hostname"] or "—", d["vendor"] or "—") for d in devices],
+        widths=[18, 16, 30, 20],
+    )
+    click.echo(f"\n{len(devices)} device(s) found.")
+    for d in devices:
+        database.upsert_device(d["mac"], d["ip"], d["hostname"], d["vendor"])
+    click.echo("Results saved to database.")
+
+
+# ── devices ───────────────────────────────────────────────────────────────────
+
+
+@cli.command("devices")
+def show_devices():
+    """Show all known devices from the database."""
+    _init()
+    devices = database.get_all_devices()
+    if not devices:
+        click.echo("No devices in database. Run: sudo python sniffblock.py scan")
+        return
+    _print_table(
+        headers=["MAC", "IP", "HOSTNAME", "VENDOR", "AUTH", "LAST SEEN"],
+        rows=[
+            (
+                d["mac"],
+                d["ip"],
+                d["hostname"] or "—",
+                d["vendor"] or "—",
+                "yes" if d["authorized"] else "NO",
+                d["last_seen"],
+            )
+            for d in devices
+        ],
+        widths=[18, 16, 28, 20, 4, 20],
+    )
+    click.echo(f"\n{len(devices)} device(s).")
 
 
 # ── logs ──────────────────────────────────────────────────────────────────────

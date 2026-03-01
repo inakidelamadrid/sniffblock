@@ -36,6 +36,14 @@ def logs_page():
     return render_template("logs.html", queries=queries)
 
 
+@app.route("/devices")
+def devices_page():
+    devices = database.get_all_devices()
+    scanner = app.config.get("SCANNER")
+    scanner_running = scanner.is_running() if scanner else False
+    return render_template("devices.html", devices=devices, scanner_running=scanner_running)
+
+
 # ── DNS control API ────────────────────────────────────────────────────────────
 
 @app.route("/api/dns/start", methods=["POST"])
@@ -98,6 +106,24 @@ def api_blocklist_remove(domain: str):
     if removed:
         return jsonify({"removed": True, "domain": domain})
     return jsonify({"error": "not found", "domain": domain}), 404
+
+
+# ── Devices API ────────────────────────────────────────────────────────────────
+
+@app.route("/api/devices/<path:mac>/authorize", methods=["POST"])
+def api_device_authorize(mac: str):
+    updated = database.set_device_authorized(mac, True)
+    if updated:
+        return jsonify({"authorized": True, "mac": mac})
+    return jsonify({"error": "not found", "mac": mac}), 404
+
+
+@app.route("/api/devices/<path:mac>/unauthorize", methods=["POST"])
+def api_device_unauthorize(mac: str):
+    updated = database.set_device_authorized(mac, False)
+    if updated:
+        return jsonify({"authorized": False, "mac": mac})
+    return jsonify({"error": "not found", "mac": mac}), 404
 
 
 # ── Blocked page catch-all ─────────────────────────────────────────────────────
