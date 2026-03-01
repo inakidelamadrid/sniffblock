@@ -21,7 +21,7 @@ sudo .venv/bin/python sniffblock.py serve
 
 This starts:
 - DNS server on port 53 (`0.0.0.0:53`)
-- Web dashboard on port 80 (`http://localhost`)
+- Web dashboard on port 8080 (`http://localhost:8080`)
 
 ### 2. Point macOS DNS to 127.0.0.1
 
@@ -142,11 +142,11 @@ echo "rdr pass on lo0 proto udp from any to 127.0.0.1 port 53 -> 127.0.0.1 port 
 
 ### Blocked page shows a browser error instead of the custom page
 
-The blocked page is served by Flask on port 80. If Flask isn't on port 80 (e.g. you're running
-without sudo), the browser will get a connection refused error.
+The blocked page is served by Flask on port 8080. If the browser hits port 80 (standard HTTP),
+it will get a connection refused error because sniffblock listens on 8080 by default.
 
-Either run with `sudo` so Flask can bind to port 80, or set `WEB_PORT=5000` and add a `pfctl`
-redirect from 80 → 5000 as above.
+Either add a `pfctl` redirect from 80 → 8080 as above, or set `WEB_PORT=80` and run with `sudo`
+to bind to port 80 directly.
 
 ### Restoring everything to normal
 

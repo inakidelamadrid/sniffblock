@@ -7,19 +7,27 @@ Use this if you prefer running the tool directly rather than via the CLI.
 """
 
 import os
+import signal
+import subprocess
+import sys
 from pathlib import Path
 
 from src import database
 from src.blocklist import BlocklistManager
 from src.dns_server import DNSServerThread
 from src.web.app import app, set_dns_server
+from src.web.blocked_server import BlockedPageServer
 
 BLOCKLISTS_DIR = str(Path(__file__).parent / "blocklists")
 DNS_PORT = int(os.environ.get("DNS_PORT", 53))
-WEB_PORT = int(os.environ.get("WEB_PORT", 80))
+WEB_PORT = int(os.environ.get("WEB_PORT", 8080))
+BLOCKED_PAGE_PORT = int(os.environ.get("BLOCKED_PAGE_PORT", 80))
+HTTPS_PORT = int(os.environ.get("HTTPS_PORT", 443))
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
     print("=== WiFi Blocker ===")
 
     # 1. Initialize database
@@ -34,16 +42,23 @@ def main():
     set_dns_server(dns)
     app.config["BLOCKLIST_MANAGER"] = bl
 
-    # 4. Start DNS server
+    # 4. Set macOS DNS to local sinkhole, then start DNS + blocked-page servers
+    subprocess.run(["networksetup", "-setdnsservers", "Wi-Fi", "127.0.0.1"], check=True)
+    print("DNS → 127.0.0.1 on Wi-Fi")
     dns.start()
+    blocked_server = BlockedPageServer(http_port=BLOCKED_PAGE_PORT, https_port=HTTPS_PORT)
+    blocked_server.start()
 
     # 5. Start Flask web dashboard (blocking — Ctrl-C to quit)
+    print(f"Blocked page:  http://localhost:{BLOCKED_PAGE_PORT}")
     print(f"Web dashboard: http://localhost:{WEB_PORT}")
     try:
         app.run(host="0.0.0.0", port=WEB_PORT, debug=False, use_reloader=False)
     finally:
+        blocked_server.stop()
         dns.stop()
-        print("Goodbye.")
+        subprocess.run(["networksetup", "-setdnsservers", "Wi-Fi", "Empty"], check=False)
+        print("DNS restored. Goodbye.")
 
 
 if __name__ == "__main__":

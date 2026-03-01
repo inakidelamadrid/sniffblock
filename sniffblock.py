@@ -3,7 +3,7 @@
 sniffblock — WiFi Blocker CLI
 
 Usage:
-  sudo python sniffblock.py serve               # DNS (port 53) + web dashboard (port 80)
+  sudo python sniffblock.py serve               # DNS (port 53) + web dashboard (port 8080)
   sudo python sniffblock.py dns start           # DNS server only (Ctrl-C to stop)
   python sniffblock.py block <domain>           # Add domain to blocklist
   python sniffblock.py unblock <domain>         # Remove domain from blocklist
@@ -13,24 +13,36 @@ Usage:
 """
 
 import os
+import plistlib
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 import click
-
-# Allow running from project root without installing the package
-sys.path.insert(0, str(Path(__file__).parent))
-
 from src import database
 from src.blocklist import BlocklistManager
 from src.dns_server import DNSServerThread
 from src.web.app import app as flask_app, set_dns_server
+from src.web.blocked_server import BlockedPageServer
 
-BLOCKLISTS_DIR = str(Path(__file__).parent / "blocklists")
+# Allow running from project root without installing the package
+sys.path.insert(0, str(Path(__file__).parent))
+
+
+PROJECT_DIR = Path(__file__).parent.resolve()
+BLOCKLISTS_DIR = str(PROJECT_DIR / "blocklists")
 DNS_PORT = int(os.environ.get("DNS_PORT", 53))
-WEB_PORT = int(os.environ.get("WEB_PORT", 80))
+WEB_PORT = int(os.environ.get("WEB_PORT", 8080))
+BLOCKED_PAGE_PORT = int(os.environ.get("BLOCKED_PAGE_PORT", 80))
+HTTPS_PORT = int(os.environ.get("HTTPS_PORT", 443))
+
+PLIST_LABEL = "com.sniffblock"
+PLIST_PATH = Path("/Library/LaunchDaemons/com.sniffblock.plist")
+SYMLINK_PATH = Path("/usr/local/bin/sniffblock")
+LOG_OUT = Path("/var/log/sniffblock.log")
+LOG_ERR = Path("/var/log/sniffblock.err.log")
 
 
 @click.group()
@@ -40,9 +52,14 @@ def cli():
 
 # ── serve ─────────────────────────────────────────────────────────────────────
 
+
 @cli.command()
 def serve():
     """Start the DNS server and web dashboard together."""
+    # Convert SIGTERM (sent by launchctl stop) into SystemExit so the
+    # finally block runs and DNS is restored before the process exits.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
     _init()
     bl = _make_blocklist()
 
@@ -50,16 +67,23 @@ def serve():
     set_dns_server(dns)
     flask_app.config["BLOCKLIST_MANAGER"] = bl
 
+    _set_local_dns()
     dns.start()
+    blocked_server = BlockedPageServer(http_port=BLOCKED_PAGE_PORT, https_port=HTTPS_PORT)
+    blocked_server.start()
+    click.echo(f"Blocked page:  http://localhost:{BLOCKED_PAGE_PORT}  https://localhost:{HTTPS_PORT}")
     click.echo(f"Web dashboard: http://localhost:{WEB_PORT}")
 
     try:
         flask_app.run(host="0.0.0.0", port=WEB_PORT, debug=False, use_reloader=False)
     finally:
+        blocked_server.stop()
         dns.stop()
+        _reset_dns()
 
 
 # ── dns start ─────────────────────────────────────────────────────────────────
+
 
 @cli.group()
 def dns():
@@ -88,10 +112,7 @@ def dns_reset():
     interface = "Wi-Fi"
     click.echo(f"Resetting DNS for interface: {interface}")
     try:
-        subprocess.run(
-            ["networksetup", "-setdnsservers", interface, "Empty"],
-            check=True,
-        )
+        _reset_dns(interface)
         click.echo("macOS DNS restored to default (router/DHCP).")
     except subprocess.CalledProcessError as e:
         click.echo(f"Failed to reset DNS: {e}", err=True)
@@ -107,16 +128,23 @@ def dns_reset():
     click.echo("  1. Open Chrome and go to: chrome://settings/security")
     click.echo('  2. Scroll to "Use secure DNS"')
     click.echo("  3. Toggle it On")
-    click.echo('  4. Select your preferred provider (e.g. "With your current service provider")')
+    click.echo(
+        '  4. Select your preferred provider (e.g. "With your current service provider")'
+    )
 
 
 # ── block / unblock ───────────────────────────────────────────────────────────
 
+
 @cli.command()
 @click.argument("domain")
-@click.option("--category", default="custom",
-              type=click.Choice(["custom", "malware", "adult"]),
-              show_default=True, help="Blocklist category.")
+@click.option(
+    "--category",
+    default="custom",
+    type=click.Choice(["custom", "malware", "adult"]),
+    show_default=True,
+    help="Blocklist category.",
+)
 def block(domain: str, category: str):
     """Add DOMAIN to the blocklist."""
     _init()
@@ -141,6 +169,7 @@ def unblock(domain: str):
 
 # ── blocklist ─────────────────────────────────────────────────────────────────
 
+
 @cli.command("blocklist")
 def show_blocklist():
     """Print all blocked domains."""
@@ -158,6 +187,7 @@ def show_blocklist():
 
 
 # ── logs ──────────────────────────────────────────────────────────────────────
+
 
 @cli.command()
 @click.option("--limit", default=50, show_default=True, help="Number of rows to show.")
@@ -179,7 +209,127 @@ def logs(limit: int, domain: str):
     click.echo(f"\n{len(rows)} row(s).")
 
 
+# ── service ───────────────────────────────────────────────────────────────────
+
+
+@cli.group()
+def service():
+    """macOS launchd service management (requires sudo)."""
+
+
+@service.command("install")
+def service_install():
+    """Install sniffblock as a launchd daemon that starts at boot."""
+    _require_root()
+
+    python_bin = PROJECT_DIR / ".venv" / "bin" / "python"
+    if not python_bin.exists():
+        click.echo(f"Virtualenv not found at {python_bin}. Run ./setup.sh first.", err=True)
+        sys.exit(1)
+
+    plist_data = {
+        "Label": PLIST_LABEL,
+        "ProgramArguments": [str(python_bin), str(PROJECT_DIR / "sniffblock.py"), "serve"],
+        "RunAtLoad": True,
+        "KeepAlive": True,
+        "WorkingDirectory": str(PROJECT_DIR),
+        "StandardOutPath": str(LOG_OUT),
+        "StandardErrorPath": str(LOG_ERR),
+    }
+    PLIST_PATH.write_bytes(plistlib.dumps(plist_data))
+    PLIST_PATH.chmod(0o644)
+    click.echo(f"Installed plist  → {PLIST_PATH}")
+
+    subprocess.run(["launchctl", "load", "-w", str(PLIST_PATH)], check=True)
+    click.echo("Service loaded — will auto-start at boot.")
+
+    _install_bin_wrapper(python_bin)
+    click.echo(f"CLI wrapper      → {SYMLINK_PATH}")
+    click.echo("\nDone. Check status with: sudo sniffblock service status")
+
+
+@service.command("uninstall")
+def service_uninstall():
+    """Stop and remove the launchd service and CLI wrapper."""
+    _require_root()
+
+    if PLIST_PATH.exists():
+        subprocess.run(["launchctl", "unload", "-w", str(PLIST_PATH)], check=False)
+        PLIST_PATH.unlink()
+        click.echo(f"Removed {PLIST_PATH}")
+    else:
+        click.echo("Plist not found — already uninstalled?")
+
+    if SYMLINK_PATH.exists() or SYMLINK_PATH.is_symlink():
+        SYMLINK_PATH.unlink()
+        click.echo(f"Removed {SYMLINK_PATH}")
+
+    click.echo("sniffblock service uninstalled.")
+
+
+@service.command("start")
+def service_start():
+    """Load and start the service (must already be installed)."""
+    _require_root()
+    subprocess.run(["launchctl", "load", str(PLIST_PATH)], check=True)
+    click.echo("sniffblock started.")
+
+
+@service.command("stop")
+def service_stop():
+    """Unload and stop the service (keeps the plist installed for next boot)."""
+    _require_root()
+    subprocess.run(["launchctl", "unload", str(PLIST_PATH)], check=True)
+    click.echo("sniffblock stopped.")
+
+
+@service.command("status")
+def service_status():
+    """Show whether the launchd service is running."""
+    result = subprocess.run(
+        ["launchctl", "list", PLIST_LABEL],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        click.echo("sniffblock: not installed (plist not loaded).")
+        return
+    # launchctl list output contains "PID" = <number> when running
+    running = any(
+        line.strip().startswith('"PID"') for line in result.stdout.splitlines()
+    )
+    click.echo(f"sniffblock: {'RUNNING' if running else 'installed, not running'}")
+    click.echo(result.stdout.strip())
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
+
+def _require_root():
+    if os.geteuid() != 0:
+        click.echo("This command requires sudo.", err=True)
+        sys.exit(1)
+
+
+def _install_bin_wrapper(python_bin: Path):
+    wrapper = f"#!/bin/bash\nexec {python_bin} {PROJECT_DIR / 'sniffblock.py'} \"$@\"\n"
+    SYMLINK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if SYMLINK_PATH.exists() or SYMLINK_PATH.is_symlink():
+        SYMLINK_PATH.unlink()
+    SYMLINK_PATH.write_text(wrapper)
+    SYMLINK_PATH.chmod(0o755)
+
+
+def _set_local_dns(interface: str = "Wi-Fi") -> None:
+    """Point macOS DNS to 127.0.0.1 (the local sinkhole)."""
+    subprocess.run(["networksetup", "-setdnsservers", interface, "127.0.0.1"], check=True)
+    click.echo(f"DNS → 127.0.0.1 on {interface}")
+
+
+def _reset_dns(interface: str = "Wi-Fi") -> None:
+    """Restore macOS DNS to DHCP default."""
+    subprocess.run(["networksetup", "-setdnsservers", interface, "Empty"], check=True)
+
 
 def _init():
     database.init_db()
@@ -198,8 +348,7 @@ def _print_table(headers: list, rows: list, widths: list):
     click.echo("-" * len(header_line))
     for row in rows:
         truncated = tuple(
-            str(v)[:w] if len(str(v)) > w else str(v)
-            for v, w in zip(row, widths)
+            str(v)[:w] if len(str(v)) > w else str(v) for v, w in zip(row, widths)
         )
         click.echo(fmt.format(*truncated))
 

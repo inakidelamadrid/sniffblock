@@ -1,10 +1,10 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Access Blocked</title>
-  <!--
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Access Blocked</title>
+    <!--
     ╔══════════════════════════════════════════════════════╗
     ║  CUSTOMIZE THIS FILE to change the blocked page     ║
     ║  Path: src/web/templates/blocked.html               ║
@@ -13,72 +13,78 @@
     ║    {{ blocked_domain }}  — the site that was blocked ║
     ╚══════════════════════════════════════════════════════╝
   -->
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #0f0f1a;
-      color: #e0e0e0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      text-align: center;
-      padding: 2rem;
-    }
-    .shield {
-      font-size: 5rem;
-      margin-bottom: 1.5rem;
-      filter: drop-shadow(0 0 20px rgba(233, 69, 96, 0.5));
-    }
-    h1 {
-      font-size: 2.5rem;
-      color: #e94560;
-      margin-bottom: 0.75rem;
-      letter-spacing: -0.5px;
-    }
-    .domain {
-      font-size: 1.1rem;
-      color: #a0a0b0;
-      margin-bottom: 0.5rem;
-    }
-    .domain strong {
-      color: #ffffff;
-      font-family: monospace;
-      background: #1e1e30;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-    }
-    .reason {
-      font-size: 0.9rem;
-      color: #606070;
-      margin-bottom: 2.5rem;
-    }
-    .btn {
-      display: inline-block;
-      background: #1e1e30;
-      color: #a0a0c0;
-      text-decoration: none;
-      padding: 0.6rem 1.4rem;
-      border-radius: 6px;
-      font-size: 0.9rem;
-      border: 1px solid #2e2e45;
-      transition: background 0.15s, color 0.15s;
-    }
-    .btn:hover {
-      background: #2e2e45;
-      color: #ffffff;
-    }
-  </style>
-</head>
-<body>
-  <div class="shield">🛡</div>
-  <h1>Access Blocked</h1>
-  <p class="domain">
-    <strong>{{ blocked_domain }}</strong>
-  </p>
-  <p class="reason">This domain is on the network blocklist.</p>
-  <a class="btn" href="http://localhost">Go to Dashboard</a>
-</body>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0f0f1a;
+        color: #e0e0e0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        text-align: center;
+        padding: 2rem;
+      }
+      .shield {
+        font-size: 5rem;
+        margin-bottom: 1.5rem;
+        filter: drop-shadow(0 0 20px rgba(233, 69, 96, 0.5));
+      }
+      h1 {
+        font-size: 2.5rem;
+        color: #e94560;
+        margin-bottom: 0.75rem;
+        letter-spacing: -0.5px;
+      }
+      .domain {
+        font-size: 1.1rem;
+        color: #a0a0b0;
+        margin-bottom: 0.5rem;
+      }
+      .domain strong {
+        color: #ffffff;
+        font-family: monospace;
+        background: #1e1e30;
+        padding: 0.2rem 0.5rem;
+        border-radius: 4px;
+      }
+      .reason {
+        font-size: 0.9rem;
+        color: #606070;
+        margin-bottom: 2.5rem;
+      }
+      .btn {
+        display: inline-block;
+        background: #1e1e30;
+        color: #a0a0c0;
+        text-decoration: none;
+        padding: 0.6rem 1.4rem;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        border: 1px solid #2e2e45;
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+      .btn:hover {
+        background: #2e2e45;
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shield">🛡</div>
+    <h1>Access Blocked</h1>
+    <p class="domain">
+      <strong>{{ blocked_domain }}</strong>
+    </p>
+    <p class="reason">This domain is on the network blocklist.</p>
+    <a class="btn" href="http://localhost:8080">Go to Dashboard</a>
+  </body>
 </html>
